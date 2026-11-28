@@ -22,19 +22,16 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Rebuild project files
+      - name: Prepare site
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p site
-          cat .deploy-parts/part-*.b64 | base64 --decode | tar -xJf - -C site
-          test -f site/index.html
-          test -f site/assets/app.js
-          test -f site/data/auras.json
-          test -f site/data/biomes.json
-          test -f site/data/items.json
+          cp index.html auras.js biomes.js items.js site/
+          test -s site/index.html
+          test -s site/auras.js
+          test -s site/biomes.js
+          test -s site/items.js
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
