@@ -1,0 +1,365 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Sol's RNG 만능 계산기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: 입력 3단계(운, 속도, 오라)가 위에서 아래로, 결과는 각 단계 옆 */
+:root{--bg:#f3f4fa;--card:#fff;--fg:#181a2e;--mut:#5b5f7d;--line:#d6d8ea;--acc:#5636c9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1020;--card:#191b30;--fg:#e9eaff;--mut:#a3a6c8;--line:#31345a;--acc:#b19cff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1020;--card:#191b30;--fg:#e9eaff;--mut:#a3a6c8;--line:#31345a;--acc:#b19cff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
+h1{margin:0;font-size:1.6rem}h2{margin:0 0 12px;font-size:1.1rem}p{margin:0;color:var(--mut)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+section>h2{grid-column:1/-1}section>div{min-width:0;display:grid;gap:10px;align-content:start}
+@media(max-width:600px){section{grid-template-columns:1fr}}
+label{display:grid;gap:3px;color:var(--mut);font-size:.85rem}
+label.c{display:flex;gap:8px;align-items:center}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc)}
+select,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+button{cursor:pointer}
+section>.full{grid-column:1/-1}.bar{display:flex;flex-wrap:wrap;gap:8px}.bar select,.bar input{flex:1 1 180px}
+.mat{border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mat .nm{grid-column:span 3}.mat .bm{grid-column:1/-1}
+.pick{display:flex;gap:8px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px;font-size:.85rem}.pick span{min-width:0;overflow-wrap:anywhere;white-space:pre-line}.pick button{flex:none}.mat button{align-self:end}.mat progress,.mat output{grid-column:1/-1}
+@media(max-width:600px){.mat{grid-template-columns:1fr 1fr}.mat .nm{grid-column:1}}
+table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:tabular-nums}td:first-child{overflow-wrap:anywhere}td:nth-child(2){white-space:nowrap!important}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}td button{padding:3px 7px;white-space:nowrap}
+details{border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}summary{cursor:pointer}details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.85rem;color:var(--mut)}
+.bar label.c input{flex:none}
+progress{width:100%;height:10px;accent-color:var(--acc)}output{font-size:.9rem;font-variant-numeric:tabular-nums}
+dl{margin:0;display:grid;gap:8px}dt{font-size:.85rem;color:var(--mut)}dd{margin:0;font-size:1.25rem;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+small{color:var(--mut)}
+</style>
+<main>
+<header><h1>Sol's RNG 만능 계산기</h1><p>운, 롤 속도, 오라 획득 시간, 제작 진행률을 계산합니다. <a href="#aura-db" style="color:var(--acc)">오라·바이옴 DB</a> · <a href="#item-db" style="color:var(--acc)">아이템·레시피 DB</a> 처음 값은 예시이므로 자신의 값으로 바꾸세요.</p></header>
+<section><h2>1. 운</h2>
+<div>
+<label>B 기본 버프 합 (%)<input id="B" type="number" min="0" value="1665"></label>
+<label class="c"><input id="vip" type="checkbox" checked> VIP (V = 1.3)</label>
+<label class="c"><input id="bonus" type="checkbox" checked> 10번째 롤마다 보너스 롤 (R = 2)</label>
+</div><dl>
+<div><dt>일반 롤 운</dt><dd id="L1"></dd></div>
+<div><dt>보너스 롤 운</dt><dd id="L2"></dd></div>
+<div><dt>평균 운 (S 포션 제외)</dt><dd id="La"></dd></div></dl></section>
+<section><h2>2. 롤 속도</h2>
+<div>
+<label>r 롤 속도 버프 합 (%)<input id="r" type="number" min="0" value="95"></label>
+<label>직접 측정한 초당 롤 수 (입력하면 이 값을 사용)<input id="m" type="number" min="0" step="0.1" placeholder="비워 두면 1.2 × (1 + r)"></label>
+</div><dl><div><dt>초당 롤 수 p</dt><dd id="p"></dd></div><div><dt>하루 롤 수</dt><dd id="day"></dd></div></dl></section>
+<section><h2>3. 오라 획득 시간</h2>
+<div>
+<label>N 현재 환경에서의 확률 (1/N)<input id="N" type="number" min="1" value="600000"></label>
+<label>필요 개수<input id="need" type="number" min="1" step="1" value="1"></label>
+<label>목표 확률 P (%, 1개 기준)<input id="P" type="number" min="0.1" max="99.99" step="any" value="90"></label>
+<small>바이옴이나 낮·밤에 따라 확률이 다르면 바뀐 N을 넣으세요. 운이 적용되지 않는 오라는 이 계산에 맞지 않습니다.</small>
+</div><dl>
+<div><dt>한 롤 평균 확률</dt><dd id="q"></dd></div>
+<div><dt>필요 개수까지 평균 롤 수 / 시간</dt><dd id="avg"></dd></div>
+<div><dt>목표 확률로 1개 이상 얻는 롤 수 / 시간</dt><dd id="tp"></dd></div></dl></section>
+<section><h2>4. S 포션 한 롤</h2>
+<div>
+<label>S 특수 버프 (봉인 50000, 천상 150000, 망각 600000)<input id="S" type="number" min="0" value="150000"></label>
+<label class="c"><input id="obl" type="checkbox"> 망각 포션: 건틀렛과 VIP 외 버프 무효</label>
+<label>건틀렛 B (%, 망각일 때만 사용)<input id="G" type="number" min="0" value="0"></label>
+<small>위에서 입력한 N을 사용합니다. 망각일 때도 보너스 롤은 적용된다고 가정했습니다.</small>
+</div><dl>
+<div><dt>일반 롤: 운 / 확률</dt><dd id="s1"></dd></div>
+<div><dt>보너스 롤: 운 / 확률</dt><dd id="s2"></dd></div></dl></section>
+<section><h2>5. 제작 진행률</h2>
+<div class="full">
+<div class="bar"><select id="proj" aria-label="제작 목록"></select><button id="add">새 제작</button><button id="del">제작 삭제</button></div>
+<details id="rpicker"><summary>건틀렛·레시피에서 제작 추가</summary>
+<div style="display:grid;gap:8px;margin-top:8px">
+<div class="bar"><input id="rq" type="search" placeholder="제작 이름 (영어·한글)" aria-label="추가할 레시피 검색"><select id="rk" aria-label="레시피 종류"><option value="gear">건틀렛·장비</option><option value="potion">포션</option><option value="aura">제작 오라</option><option value="etc">기타</option><option value="">전체</option></select><select id="rt" aria-label="레시피 세부 분류"></select></div>
+<small id="rcount" aria-live="polite"></small>
+<div id="rlist" style="display:grid;gap:6px;max-height:320px;overflow-y:auto"></div>
+</div></details>
+<label>제작 이름<input id="pname"></label>
+<small id="note"></small>
+<dl><div><dt>시간 기준 진행률</dt><dd id="tprog"></dd><progress id="tbar" max="1" value="0"></progress></div>
+<div><dt>남은 예상 시간 (병목 재료 기준)</dt><dd id="left"></dd></div>
+<div><dt>개수를 다 채운 재료</dt><dd id="done"></dd></div></dl>
+<details id="picker"><summary>오라 DB에서 재료 고르기</summary>
+<div style="display:grid;gap:8px;margin-top:8px">
+<div class="bar"><input id="pq" type="search" placeholder="오라 이름 (영어·한글)" aria-label="재료로 넣을 오라 검색"><select id="pb" aria-label="재료 바이옴 필터"></select><select id="pt" aria-label="재료 등급 필터"></select></div>
+<small id="pcount" aria-live="polite"></small>
+<div id="plist" style="display:grid;gap:6px;max-height:320px;overflow-y:auto"></div>
+</div></details>
+<label>재료 목록을 바이옴으로 걸러 보기 (전체 진행률은 모든 재료로 계산)<select id="mfilter"></select></label>
+<small id="mfcount" aria-live="polite"></small>
+<div id="mats" style="display:grid;gap:14px"></div>
+<div class="bar"><button id="addm">재료 추가</button></div>
+<small>위의 평균 운(S 포션 제외)과 초당 롤 수를 사용합니다. 모든 재료를 동시에 모은다고 보고 가장 오래 걸리는 재료의 시간을 보여줍니다. 운에 따른 편차 때문에 실제로는 더 걸릴 수 있습니다.<br>
+바이옴 N으로 계산한 시간은 그 바이옴 안에서 롤한 시간만입니다. 바이옴이 나오기를 기다리는 시간은 빠집니다.<br>
+N은 그 재료를 모으는 환경에서의 확률입니다. 실제 게임은 더 희귀한 오라부터 판정하므로, 흔한 오라는 N으로 계산한 값보다 오래 걸릴 수 있습니다. 흔한 오라, 바이옴 스나이핑, 오라가 아닌 재료는 직접 측정한 시간당 획득량을 넣으세요.<br>
+제작 목록은 이 브라우저에만 저장됩니다.</small>
+</div></section>
+<section id="aura-db"><h2>6. 오라·바이옴 DB</h2>
+<div class="full">
+<div class="bar"><input id="dq" type="search" placeholder="오라 이름 검색" aria-label="오라 이름 검색">
+<select id="db" aria-label="바이옴"></select><select id="dt" aria-label="등급"></select>
+<select id="ds" aria-label="정렬"><option value="0">원본 순서</option><option value="1">N 낮은 순</option><option value="2">N 높은 순</option></select></div>
+<div id="binfo" hidden></div>
+<small id="dcount" aria-live="polite"></small>
+<div style="overflow-x:auto"><table><thead><tr><th>오라 / 등급</th><th>기본 N</th><th>바이옴 / 적용 N</th></tr></thead><tbody id="dbody"></tbody></table></div>
+<div class="bar"><button id="dmore">100개 더 보기</button></div>
+<small>출처: <a href="https://bloxguidesgg.com/games/sols-rng/auras" style="color:var(--acc)">BloxGuidesGG 오라 목록</a> (Sol's RNG Fandom 위키 2026-11-27 동기화라고 표기). 게임에서 직접 검증한 값은 아닙니다. 빈 값은 —로 표시합니다.<br>
+바이옴 정보, 태그, 한글 이름은 직접 수기로 정리한 자료(2026-11-28)입니다. 바이옴을 고르면 수기 목록과 원본 표 중 한 곳에라도 있는 오라를 보여줍니다. 그 바이옴에서 나오는 모든 오라의 목록은 아닙니다. N 적용 버튼은 3번 계산에 값을 넣습니다.</small>
+</div></section>
+<section id="item-db"><h2>7. 아이템·레시피 DB</h2>
+<div class="full">
+<div class="bar"><input id="iq" type="search" placeholder="아이템 또는 재료 이름 검색" aria-label="아이템 또는 재료 이름 검색"><select id="ic" aria-label="분류"></select><label class="c"><input id="ir" type="checkbox"> 레시피 있는 것만</label></div>
+<small id="icount" aria-live="polite"></small>
+<div id="ilist" style="display:grid;gap:6px"></div>
+<small>출처: <a href="https://namu.wiki/w/Sol's%20RNG/%EC%95%84%EC%9D%B4%ED%85%9C" style="color:var(--acc)">나무위키 Sol's RNG/아이템</a> (2026-11-01 수정본, CC BY-NC-SA 2.0 KR). 표의 글을 옮기고 레시피를 따로 정리했습니다. 게임에서 직접 검증한 값은 아닙니다.<br>
+제작 목록에 추가하면 보유 수는 0이고, 오라 재료의 N은 기본 N입니다. 보유 수를 입력하고, 바이옴 전용이거나 바이옴에서 모을 재료는 N 또는 시간당 획득량을 확인하세요.</small>
+</div></section>
+</main>
+<script src="auras.js"></script>
+<script src="biomes.js"></script>
+<script src="items.js"></script>
+<script>
+const akey=s=>s.toLowerCase().replace(/[^a-z0-9★花吐き病]/g,'');
+function findAuras(list,f,mine){
+ const q=f.q.trim().toLowerCase().replace(/\s/g,'');
+ const own=new Map((mine?mine.auras:[]).map(x=>[akey(x.name),x]));
+ const all=list.concat((mine?mine.auras:[]).filter(x=>!x.inDB).map(x=>({name:x.name,ko:x.ko,tier:'원본 표에서 이름 못 찾음',n:null,b:[],note:''})));
+ const out=[];
+ for(const a of all){
+  if(f.tier&&a.tier!==f.tier)continue;
+  if(q&&!(a.name+(a.ko||'')+(a.alt||'')).toLowerCase().replace(/\s/g,'').includes(q))continue;
+  const link=f.biome?a.b.find(x=>x[0]===f.biome):null,m=own.get(akey(a.name));
+  if(f.biome&&!link&&!m)continue;
+  const blocked=!!m&&m.tags.includes('B/T-Ex-N');
+  out.push({a,m,link,blocked,n:blocked?null:link?link[1]:a.n});
+ }
+ if(f.sort)out.sort((x,y)=>(x.n===null)-(y.n===null)||(f.sort===1?x.n-y.n:y.n-x.n));
+ return out;
+}
+function calc(i){
+ const V=i.vip?1.3:1,R=i.bonus?2:1,w=i.bonus?0.1:0;
+ const L1=(1+i.B/100)*V,L2=(1+i.B/100)*R*V,La=(1-w)*L1+w*L2;
+ const p=i.m>0?i.m:1.2*(1+i.r/100);
+ const cap=x=>Math.min(1,x/i.N);
+ const q=(1-w)*cap(L1)+w*cap(L2);
+ const P=i.P/100;
+ const rolls=q>=1?1:Math.ceil(Math.log1p(-P)/((1-w)*Math.log1p(-cap(L1))+w*Math.log1p(-cap(L2))));
+ const b=1+(i.obl?i.G:i.B)/100,S1=(b+i.S)*V,S2=(b*R+i.S)*V;
+ return {L1,L2,La,p,q,avg:i.need/q,rolls,S1,S2,c1:cap(S1),c2:cap(S2)};
+}
+function craft(mats,L,p){
+ const rows=mats.map(m=>{
+  const need=Number(m.need),have=Math.max(0,Number(m.have)||0),N=Number(m.N),rate=Number(m.rate);
+  if(!(need>0))return {bad:'필요 개수를 넣으세요'};
+  const left=Math.max(0,need-have),frac=Math.min(1,have/need);
+  let h=0,why='';
+  if(rate>0)h=rate;else if(N>=1){if(L.max>=N)why='운이 N 이상이라 계산할 수 없습니다. 시간당 획득량을 넣으세요';else h=L.avg/N*p*3600}else why='N 또는 시간당 획득량을 넣으세요';
+  return {need,left,frac,why,rem:left===0?0:h?left/h*3600:null,total:h?need/h*3600:null};
+ });
+ const valid=rows.filter(r=>!r.bad),known=valid.filter(r=>r.total!==null);
+ const rem=Math.max(0,...known.map(r=>r.rem)),total=Math.max(0,...known.map(r=>r.total));
+ return {rows,rem,prog:total?1-rem/total:null,unknown:rows.length-known.length,done:valid.filter(r=>r.left===0).length};
+}
+if(typeof document!=='undefined'){
+const ids=['B','vip','bonus','r','m','N','need','P','S','obl','G'],el=id=>document.getElementById(id);
+const f=(x,d=2)=>x.toLocaleString('ko-KR',{maximumFractionDigits:d});
+const time=s=>{if(s<60)return f(s,1)+'초';if(s<3600)return f(s/60,1)+'분';if(s<86400)return f(s/3600,1)+'시간';return f(s/86400,1)+'일'};
+const pct=x=>x>=1?'100%':f(x*100,x<0.0001?6:3)+'% (1/'+f(1/x,1)+')';
+function run(){
+ const i={};ids.forEach(k=>{const e=el(k);i[k]=e.type==='checkbox'?e.checked:Number(e.value)});
+ try{localStorage.setItem('solcalc',JSON.stringify(Object.fromEntries(ids.map(k=>[k,el(k).type==='checkbox'?el(k).checked:el(k).value]))))}catch(e){}
+ const o=calc(i),okL=i.B>=0&&el('B').value!=='',okP=okL&&i.r>=0,okN=i.N>=1,okA=okP&&okN&&i.need>=1,okT=okP&&okN&&i.P>0&&i.P<100;
+ const set=(k,ok,v)=>el(k).textContent=ok?v():'입력값 확인';
+ set('L1',okL,()=>f(o.L1));set('L2',okL,()=>f(o.L2));set('La',okL,()=>f(o.La));
+ set('p',okP,()=>f(o.p)+'롤/초');set('day',okP,()=>f(o.p*86400,0)+'롤');
+ set('q',okL&&okN,()=>pct(o.q));
+ set('avg',okA,()=>f(o.avg,0)+'롤 / '+time(o.avg/o.p));
+ set('tp',okT,()=>f(o.rolls,0)+'롤 / '+time(o.rolls/o.p));
+ const okS=okL&&okN&&i.S>=0&&i.G>=0;
+ set('s1',okS,()=>f(o.S1,0)+' / '+pct(o.c1));set('s2',okS,()=>f(o.S2,0)+' / '+pct(o.c2));
+}
+try{const s=JSON.parse(localStorage.getItem('solcalc')||'{}');ids.forEach(k=>{if(k in s){const e=el(k);if(e.type==='checkbox')e.checked=s[k];else e.value=s[k]}})}catch(e){}
+const M=(name,have,need)=>({name,need,have,N:'',rate:''});
+const NOTE='2026-11-21에 알려주신 현황을 옮긴 일부 재료입니다. 게임에서 전체 레시피와 현재 개수를 확인해 고치고, 빠진 재료를 추가하세요.';
+const initial=()=>({sel:0,list:[{name:'새 제작',note:'',mats:[]}]});
+let C=initial();
+try{const s=JSON.parse(localStorage.getItem('solcraft'));if(s&&s.list&&s.list.length)C=s}catch(e){}
+const cur=()=>C.list[C.sel]||C.list[0];
+const save=()=>{try{localStorage.setItem('solcraft',JSON.stringify(C))}catch(e){}};
+function upd(){
+ const v=id=>Number(el(id).value),i={B:v('B'),vip:el('vip').checked,bonus:el('bonus').checked,r:v('r'),m:v('m'),N:1,need:1,P:50,S:0,obl:false,G:0};
+ const o=calc(i),res=craft(cur().mats,{avg:o.La,max:i.bonus?o.L2:o.L1},o.p);
+ [...el('mats').children].forEach((d,n)=>{
+  const r=res.rows[n];d.querySelector('progress').value=r.bad?0:r.frac;
+  d.querySelector('output').textContent=r.bad?r.bad:f(r.frac*100,1)+'% · '+(r.left===0?'완료':f(r.left,0)+'개 남음 · '+(r.rem===null?r.why:'예상 '+time(r.rem)))+(r.left===0&&r.why?' (전체 시간 계산: '+r.why+')':'');
+ });
+ const n=res.rows.length,all=n>0&&res.done===n,miss=res.unknown?' (재료 '+res.unknown+'개 제외)':'';
+ el('tprog').textContent=all?'100%':res.prog===null?'계산에 필요한 값 없음':f(res.prog*100,1)+'%'+miss;
+ el('tbar').value=all?1:res.prog||0;
+ el('left').textContent=all?'제작 재료 완료':res.prog===null?'N 또는 시간당 획득량을 넣으세요':res.unknown&&res.rem===0?'남은 재료의 값이 필요합니다':time(res.rem)+miss;
+ el('done').textContent=res.done+' / '+n;
+}
+const auraList=()=>(window.AURADB||{}).auras||[],bioList=()=>(window.BIOMEDB||{}).biomes||[];
+const findA=name=>auraList().find(a=>akey(a.name)===akey(name||''));
+const mineOf=(b,a)=>{const x=bioList().find(y=>y.name===b);return x&&x.auras.find(y=>akey(y.name)===akey(a.name))};
+// 한 바이옴에서의 N. 자동으로 넣으면 안 되는 경우는 빈 값
+function bioN(a,b){
+ const m=b?mineOf(b,a):null,link=a.b.find(x=>x[0]===b);
+ if(a.tier==='Removed'||/unaffected|Craft-only|Eden/i.test(a.note))return '';
+ if(m&&(m.tags.includes('B/T-Ex-N')||m.tags.includes('N-L')))return '';
+ return (link?link[1]:a.n)||'';
+}
+function biosOf(a){return [...new Set(a.b.map(x=>x[0]).concat(bioList().filter(b=>mineOf(b.name,a)).map(b=>b.name)))]}
+function allBios(){return [...new Set(bioList().map(b=>b.name).concat(auraList().flatMap(a=>a.b.map(x=>x[0]))))]}
+function bioSelect(m,n){
+ const a=findA(m.name);if(!a)return null;
+ const l=document.createElement('label'),s=document.createElement('select');l.className='bm';l.textContent='파밍 바이옴 (고르면 N 자동 입력)';s.id='mat-'+n+'-biome';
+ const only=a.b.length&&a.b.every(x=>x[2]);
+ s.append(new Option('직접 입력',' '));
+ if(!only)s.append(new Option('원본 기본 N',''));
+ biosOf(a).forEach(b=>{const v=bioN(a,b);s.append(new Option(b+(v?' · 1/'+f(v,0):' · 자동 입력 불가'),b))});
+ s.value=m.biome===undefined?' ':m.biome;
+ s.onchange=()=>{if(s.value===' ')delete m.biome;else{m.biome=s.value;m.N=bioN(a,s.value);el('mat-'+n+'-N').value=m.N}save();upd()};
+ l.append(s);return l;
+}
+function filterMats(){
+ const b=el('mfilter').value;let shown=0;
+ [...el('mats').children].forEach((d,n)=>{const a=findA(cur().mats[n].name),ok=!b||(!!a&&biosOf(a).includes(b));d.hidden=!ok;if(ok)shown++});
+ el('mfcount').textContent=b?b+' 관련 재료 '+shown+'개 / 전체 '+cur().mats.length+'개':'';
+}
+function pick(){
+ if(!el('picker').open)return;
+ const b=el('pb').value,res=findAuras(auraList(),{q:el('pq').value,biome:b,tier:el('pt').value,sort:0},bioList().find(x=>x.name===b)).filter(r=>findA(r.a.name));
+ el('pcount').textContent=res.length+'개'+(res.length>40?' 중 40개 표시. 검색어나 필터로 좁히세요.':'');
+ el('plist').replaceChildren(...res.slice(0,40).map(({a})=>{
+  const row=document.createElement('div'),t=document.createElement('span'),btn=document.createElement('button');row.className='pick';
+  const v=bioN(a,b),has=cur().mats.find(m=>akey(m.name)===akey(a.name));
+  t.textContent=a.name+(a.ko?' · '+a.ko:'')+'\n'+a.tier+' · '+(v?(b||'기본')+' 1/'+f(v,0):'N 자동 입력 불가');
+  btn.textContent=has?(b?'바이옴 적용':'추가됨'):'추가';btn.disabled=!!has&&!b;
+  btn.onclick=()=>{
+   const only=a.b.length&&a.b.every(x=>x[2]),bm=b||(only?a.b[0][0]:''),N=bioN(a,bm);
+   if(has){has.biome=bm;has.N=N}else cur().mats.push({name:a.name,need:1,have:0,N,rate:'',biome:bm});
+   save();draw();
+  };
+  row.append(t,btn);return row;
+ }));
+}
+const recipeList=()=>(window.ITEMDB||{}).recipes||[],itemOf=r=>((window.ITEMDB||{}).items||[]).find(x=>x.id===r.t)||{category:'',text:'',ko:''};
+const recipeKo=r=>(r.ko||(/Potion|Bank/.test(r.name)?'':itemOf(r).ko)||'').replace(/\[\d+\]/g,'');
+function recipeKind(r){const x=itemOf(r);if(/^T-/.test(x.category)||/손 착용/.test(x.text))return 'gear';if(x.category==='아우라')return 'aura';if(/Potion|Void Heart/.test(r.name))return 'potion';return 'etc'}
+function findRecipe(name){
+ const get=n=>recipeList().find(r=>akey(r.name)===akey(n||''));
+ return get(name)||(/ Gauntlet$/i.test(name||'')?get(name.replace(/ Gauntlet$/i,' Device')):undefined);
+}
+const autoN=name=>{const a=findA(name);return a&&a.n&&!['Event','Removed','Craftable'].includes(a.tier)&&!/unaffected|Craft-only|Eden/i.test(a.note)?a.n:''};
+function addRecipe(r){
+ let n=C.list.findIndex(x=>x.recipe===r.name);
+ if(n<0){C.list.push({name:r.name,recipe:r.name,note:'나무위키 레시피(2026-11-01 수정본)에서 추가했습니다. 보유 수와 N을 확인하세요.',mats:r.mats.map(m=>({name:m.name,need:m.count,have:0,N:autoN(m.name),rate:''}))});n=C.list.length-1}
+ C.sel=n;save();draw();el('proj').scrollIntoView({block:'center'});
+}
+function pickRecipe(){
+ if(!el('rpicker').open)return;
+ const q=el('rq').value.toLowerCase().replace(/\s/g,''),k=el('rk').value,t=el('rt').value;
+ const res=recipeList().filter(r=>(!k||recipeKind(r)===k)&&(!t||itemOf(r).category===t)&&(!q||(r.name+recipeKo(r)).toLowerCase().replace(/\s/g,'').includes(q)));
+ el('rcount').textContent=res.length+'개 레시피';
+ el('rlist').replaceChildren(...res.map(r=>{
+  const row=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');row.className='pick';
+  s.textContent=r.name+(recipeKo(r)?' · '+recipeKo(r):'')+'\n'+itemOf(r).category+' · 재료 '+r.mats.length+'종';
+  b.textContent=C.list.some(x=>x.recipe===r.name)?'열기':'추가';b.onclick=()=>addRecipe(r);row.append(s,b);return row;
+ }));
+}
+function recipeCats(){
+ const k=el('rk').value;
+ el('rt').replaceChildren(new Option('모든 세부 분류',''),...[...new Set(recipeList().filter(r=>!k||recipeKind(r)===k).map(r=>itemOf(r).category))].map(x=>new Option(x,x)));
+}
+function draw(){
+ el('proj').replaceChildren(...C.list.map((x,n)=>new Option(x.name||'이름 없음',n)));el('proj').value=C.sel;
+ el('pname').value=cur().name;el('note').textContent=cur().note||'';
+ el('mats').replaceChildren(...cur().mats.map((m,n)=>{
+  const d=document.createElement('div');d.className='mat';
+  const field=(k,label,type,cls)=>{const l=document.createElement('label'),x=document.createElement('input');l.textContent=label;l.className=cls||'';x.id='mat-'+n+'-'+k;x.type=type;if(type==='number'){x.min=0;x.step='any'}x.value=m[k];x.addEventListener('input',()=>{m[k]=x.value;save();upd()});l.append(x);d.append(l)};
+  field('name','재료 이름','text','nm');
+  const b=document.createElement('button');b.textContent='재료 삭제';arm(b,()=>{cur().mats.splice(n,1);save();draw()});d.append(b);
+  field('have','보유','number');field('need','필요','number');field('N','N (1/N)','number');field('rate','시간당 획득','number');
+  const sub=findRecipe(m.name);
+  if(sub){const sb=document.createElement('button');sb.className='bm';sb.textContent=sub.name+' 레시피 열기 (별도 제작 목록)';sb.onclick=()=>addRecipe(sub);d.append(sb)}
+  const bs=bioSelect(m,n);if(bs)d.append(bs);
+  d.querySelector('#mat-'+n+'-N').addEventListener('input',()=>{delete m.biome;if(bs)bs.querySelector('select').value=' ';save()});
+  d.querySelector('#mat-'+n+'-name').addEventListener('change',()=>{delete m.biome;save();draw()});
+  d.append(Object.assign(document.createElement('progress'),{max:1}),document.createElement('output'));return d;
+ }));
+ upd();filterMats();pick();pickRecipe();
+}
+function arm(b,act){const t=b.textContent;let a=false;b.onclick=()=>{if(a){a=false;b.textContent=t;act()}else{a=true;b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{a=false;b.textContent=t},3000)}}}
+['pb','mfilter'].forEach(id=>el(id).replaceChildren(new Option(id==='pb'?'모든 바이옴':'모든 재료',''),...allBios().map(x=>new Option(x,x))));
+el('pt').replaceChildren(new Option('모든 등급',''),...[...new Set(auraList().map(a=>a.tier))].map(x=>new Option(x,x)));
+['pq','pb','pt'].forEach(id=>el(id).addEventListener('input',pick));
+el('picker').addEventListener('toggle',pick);
+recipeCats();
+el('rk').addEventListener('input',()=>{recipeCats();pickRecipe()});
+['rq','rt'].forEach(id=>el(id).addEventListener('input',pickRecipe));
+el('rpicker').addEventListener('toggle',pickRecipe);
+el('mfilter').addEventListener('input',filterMats);
+el('proj').onchange=()=>{C.sel=Number(el('proj').value);save();draw()};
+el('pname').oninput=()=>{cur().name=el('pname').value;el('proj').options[C.sel].text=cur().name||'이름 없음';save()};
+el('add').onclick=()=>{C.list.push({name:'새 제작',note:'',mats:[M('','','')]});C.sel=C.list.length-1;save();draw()};
+arm(el('del'),()=>{C.list.splice(C.sel,1);if(!C.list.length)C.list.push({name:'새 제작',note:'',mats:[]});C.sel=0;save();draw()});
+el('addm').onclick=()=>{cur().mats.push(M('','',''));save();draw()};
+document.addEventListener('input',()=>{run();upd()});run();draw();
+if(window.ITEMDB){
+ const I=window.ITEMDB,mk=(tag,t)=>Object.assign(document.createElement(tag),{textContent:t||''});
+ el('ic').replaceChildren(new Option('모든 분류',''),...[...new Set(I.items.map(x=>x.category))].map(x=>new Option(x,x)));
+ const show=()=>{
+  const q=el('iq').value.toLowerCase().replace(/\s/g,'');
+  const res=I.items.filter(x=>(!el('ic').value||x.category===el('ic').value)&&(!el('ir').checked||I.recipes.some(r=>r.t===x.id))&&(!q||(x.name+x.ko+x.text+I.recipes.filter(r=>r.t===x.id).map(r=>r.name+r.mats.map(m=>m.name+m.ko).join('')).join('')).toLowerCase().replace(/\s/g,'').includes(q)));
+  el('icount').textContent=res.length+'개 / 전체 항목 '+I.items.length+'개 · 레시피 '+I.recipes.length+'개';
+  el('ilist').replaceChildren(...res.map(x=>{
+   const d=mk('details');d.append(mk('summary',x.name+(x.ko?' · '+x.ko:'')+' ('+x.category+')'));
+   d.addEventListener('toggle',()=>{
+    if(!d.open||d.dataset.done)return;d.dataset.done=1;
+    I.recipes.filter(r=>r.t===x.id).forEach(r=>{
+     const b=mk('button',r.name+' 제작 목록에 추가');
+     b.onclick=()=>addRecipe(r);
+     d.append(mk('pre',r.name+' 재료\n'+r.mats.map(m=>'· '+m.name+(m.ko?' ('+m.ko+')':'')+' × '+f(m.count,0)).join('\n')),b);
+    });
+    d.append(mk('pre',x.text));
+   });
+   return d;
+  }));
+ };
+ ['iq','ic','ir'].forEach(id=>el(id).addEventListener('input',show));show();
+}else el('icount').textContent='아이템 데이터를 불러오지 못했습니다.';
+if(window.AURADB){
+ const L=window.AURADB.auras,uniq=a=>[...new Set(a)],BD=window.BIOMEDB||{biomes:[],legend:{}};
+ const info=b=>{
+  const box=el('binfo');box.replaceChildren();box.hidden=!b;if(!b)return;
+  const line=t=>box.append(Object.assign(document.createElement('div'),{textContent:t}));
+  Object.entries(b.info).forEach(([k,v])=>line(k+': '+v));
+  if(b.seven){line('일곱 광월');b.seven.forEach(line)}
+  const tags=uniq(b.auras.flatMap(a=>a.tags));
+  tags.forEach(t=>{const d=BD.legend[t]||(/-ex$/i.test(t)?'이 바이옴에서만 획득':'');if(d)line('['+t+'] '+d)});
+ };
+ el('db').replaceChildren(new Option('모든 바이옴',''),...uniq(BD.biomes.map(b=>b.name).concat(L.flatMap(a=>a.b.map(x=>x[0])).sort())).map(x=>new Option(x,x)));
+ el('dt').replaceChildren(new Option('모든 등급',''),...uniq(L.map(a=>a.tier)).map(x=>new Option(x,x)));
+ let lim=100;
+ const num=n=>n===null?'—':'1/'+f(n,0);
+ const show=()=>{
+  const biome=el('db').value,mine=BD.biomes.find(b=>b.name===biome);info(mine);
+  const res=findAuras(L,{q:el('dq').value,biome,tier:el('dt').value,sort:Number(el('ds').value)},mine);
+  el('dcount').textContent=res.length+'개 표시 (원본 오라 '+L.length+'개)';el('dmore').hidden=res.length<=lim;
+  el('dbody').replaceChildren(...res.slice(0,lim).map(({a,n,m,link,blocked})=>{
+   const tr=document.createElement('tr');
+   const cell=t=>{const d=document.createElement('td');d.textContent=t;d.style.whiteSpace='pre-line';tr.append(d);return d};
+   cell(a.name+(a.ko?'\n'+a.ko:'')+(m&&m.tags.length?' ['+m.tags.join('] [')+']':'')+'\n'+a.tier+(a.note?'\n'+a.note:''));cell(num(a.n));
+   cell(blocked?'이 바이옴에서 획득 불가':a.b.filter(x=>!biome||x[0]===biome).map(x=>x[0]+(x[2]?' 전용':'')+': '+num(x[1])).join('\n')||(m?'수기 목록에 있음. 원본 표에는 이 바이옴 값 없음'+(n===null?'':' (적용 시 기본 N)'):'—'));
+   if(n!==null&&!/unaffected by luck|Craft-only|chance for Eden/i.test(a.note)&&!(m&&m.tags.includes('N-L'))&&a.tier!=='Removed'){const b=document.createElement('button');b.textContent='N 적용';b.onclick=()=>{el('N').value=n;run();el('N').scrollIntoView({block:'center'})};const first=tr.firstChild;first.append(document.createElement('br'),b)}
+   return tr;
+  }));
+ };
+ ['dq','db','dt','ds'].forEach(id=>el(id).addEventListener('input',()=>{lim=100;show()}));
+ el('dmore').onclick=()=>{lim+=100;show()};show();
+}else el('dcount').textContent='오라 데이터를 불러오지 못했습니다.';
+}
+</script>
+
+</body></html>
